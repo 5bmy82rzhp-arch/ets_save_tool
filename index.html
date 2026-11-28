@@ -111,7 +111,7 @@
 
       <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 px-0.5">
         <span id="items-counter">Объектов: 0</span>
-        <span id="file-name-label" class="font-mono text-slate-400 truncate">Файл: StudioLight0_6_ets.txt</span>
+        <span id="file-name-label" class="font-mono text-slate-400 truncate">Файл: save.txt</span>
       </div>
     </section>
 
@@ -348,7 +348,6 @@
       const sy = Math.sin(yaw), cy = Math.cos(yaw);
       const sr = Math.sin(roll), cr = Math.cos(roll);
 
-      // Порядок YXZ
       const x = cy * sp * cr + sy * cp * sr;
       const y = sy * cp * cr - cy * sp * sr;
       const z = cy * cp * sr - sy * sp * cr;
@@ -384,7 +383,7 @@
     }
 
     // =========================================================================
-    // 3. РАСПАКОВКА И УПАКОВКА GZIP НА КЛИЕНТЕ (DecompressionStream + JS Inflate/GZIP fallback)
+    // 3. РАСПАКОВКА И УПАКОВКА GZIP НА КЛИЕНТЕ
     // =========================================================================
     function crc32(bytes) {
       let crc = 0xffffffff;
@@ -397,7 +396,6 @@
       return (crc ^ 0xffffffff) >>> 0;
     }
 
-    // Чистый JS-инфлятор для RFC 1951 (DEFLATE) — хранимые, статические и динамические блоки Хаффмана
     function inflateDeflateRaw(data, startOffset = 0) {
       class BitReader {
         constructor(buf, pos) {
@@ -464,7 +462,6 @@
         for (let n = 0; n < lengths.length; n++) {
           const len = lengths[n];
           if (len > 0) {
-            // Переворачиваем биты кода для чтения LSB-first
             let c = nextCode[len]++;
             let rev = 0;
             for (let b = 0; b < len; b++) {
@@ -515,7 +512,7 @@
 
         if (btype === 0) {
           const len = br.readUint16();
-          br.readUint16(); // nlen
+          br.readUint16();
           const rawChunk = br.readBytes(len);
           for (let i = 0; i < rawChunk.length; i++) out.push(rawChunk[i]);
         } else if (btype === 1 || btype === 2) {
@@ -621,7 +618,7 @@
           const outBuf = await new Response(ds.readable).arrayBuffer();
           return new Uint8Array(outBuf);
         } catch (_e) {
-          // Если DecompressionStream не осилил или файл не GZIP, пробуем наш fallback
+          // Fallback ниже
         }
       }
       return decompressGzipJsFallback(uint8Array);
@@ -752,7 +749,6 @@
       return [fallback];
     }
 
-    // По умолчанию isGrounded = false (с физикой, не привязан к земле)
     function createMultiblock(itemType, x = 0, y = 0.5, z = 0, isGrounded = false, rotation = null, colors = null) {
       const it = Number(itemType);
       const guid = generateGUID();
@@ -879,28 +875,29 @@
     }
 
     function normalizeMultiblock(b) {
-      const it = Number(b?.ItemType ?? 43);
+      const safeBlk = b && typeof b === "object" ? b : {};
+      const it = Number(safeBlk.ItemType ?? 43);
       const copyBlock = {
-        ...b,
-        GUID: b?.GUID ? String(b.GUID) : generateGUID(),
+        ...safeBlk,
+        GUID: safeBlk.GUID ? String(safeBlk.GUID) : generateGUID(),
         Position: {
-          x: Number(b?.Position?.x ?? 0),
-          y: Number(b?.Position?.y ?? 0),
-          z: Number(b?.Position?.z ?? 0)
+          x: Number(safeBlk.Position?.x ?? 0),
+          y: Number(safeBlk.Position?.y ?? 0),
+          z: Number(safeBlk.Position?.z ?? 0)
         },
         Rotation: {
-          x: Number(b?.Rotation?.x ?? 0),
-          y: Number(b?.Rotation?.y ?? 0),
-          z: Number(b?.Rotation?.z ?? 0),
-          w: Number(b?.Rotation?.w ?? 1)
+          x: Number(safeBlk.Rotation?.x ?? 0),
+          y: Number(safeBlk.Rotation?.y ?? 0),
+          z: Number(safeBlk.Rotation?.z ?? 0),
+          w: Number(safeBlk.Rotation?.w ?? 1)
         },
         ItemType: it,
-        IsGrounded: Boolean(b?.IsGrounded ?? false),
-        Colors: normalizeColorsArray(b?.Colors, it),
-        HalfCubeMask: Number(b?.HalfCubeMask ?? 0),
-        Decorations: Array.isArray(b?.Decorations) ? b.Decorations : [],
-        Camo: Array.isArray(b?.Camo) ? b.Camo : [],
-        AttachedBearings: Array.isArray(b?.AttachedBearings) ? b.AttachedBearings : []
+        IsGrounded: Boolean(safeBlk.IsGrounded ?? false),
+        Colors: normalizeColorsArray(safeBlk.Colors, it),
+        HalfCubeMask: Number(safeBlk.HalfCubeMask ?? 0),
+        Decorations: Array.isArray(safeBlk.Decorations) ? safeBlk.Decorations : [],
+        Camo: Array.isArray(safeBlk.Camo) ? safeBlk.Camo : [],
+        AttachedBearings: Array.isArray(safeBlk.AttachedBearings) ? safeBlk.AttachedBearings : []
       };
 
       if (copyBlock.Engine && typeof copyBlock.Engine === "object") {
@@ -978,36 +975,37 @@
     }
 
     function normalizeSave(obj) {
-      const base = createEmptySave(obj?.MapName || "StudioLight", obj?.Version || 6);
+      const safeObj = obj && typeof obj === "object" ? obj : {};
+      const base = createEmptySave(safeObj.MapName || "StudioLight", safeObj.Version || 6);
       return {
         ...base,
-        ...obj,
-        Version: Number(obj?.Version ?? 6),
-        MapName: String(obj?.MapName || "StudioLight"),
-        CustomMapId: String(obj?.CustomMapId ?? ""),
-        CustomMapName: String(obj?.CustomMapName ?? ""),
-        UseDefaultSpawn: Boolean(obj?.UseDefaultSpawn ?? false),
+        ...safeObj,
+        Version: Number(safeObj.Version ?? 6),
+        MapName: String(safeObj.MapName || "StudioLight"),
+        CustomMapId: String(safeObj.CustomMapId ?? ""),
+        CustomMapName: String(safeObj.CustomMapName ?? ""),
+        UseDefaultSpawn: Boolean(safeObj.UseDefaultSpawn ?? false),
         PlayerPosition: {
-          x: Number(obj?.PlayerPosition?.x ?? 0),
-          y: Number(obj?.PlayerPosition?.y ?? 0.07925224),
-          z: Number(obj?.PlayerPosition?.z ?? 0)
+          x: Number(safeObj.PlayerPosition?.x ?? 0),
+          y: Number(safeObj.PlayerPosition?.y ?? 0.07925224),
+          z: Number(safeObj.PlayerPosition?.z ?? 0)
         },
         PlayerRotation: {
-          x: Number(obj?.PlayerRotation?.x ?? 0),
-          y: Number(obj?.PlayerRotation?.y ?? 0),
-          z: Number(obj?.PlayerRotation?.z ?? 0),
-          w: Number(obj?.PlayerRotation?.w ?? 1)
+          x: Number(safeObj.PlayerRotation?.x ?? 0),
+          y: Number(safeObj.PlayerRotation?.y ?? 0),
+          z: Number(safeObj.PlayerRotation?.z ?? 0),
+          w: Number(safeObj.PlayerRotation?.w ?? 1)
         },
-        InDriverSeat: Boolean(obj?.InDriverSeat ?? false),
-        DriverSeatCameraMode: Number(obj?.DriverSeatCameraMode ?? 0),
-        NewQuickAccess: Array.isArray(obj?.NewQuickAccess) && obj.NewQuickAccess.length === 21
-          ? obj.NewQuickAccess
+        InDriverSeat: Boolean(safeObj.InDriverSeat ?? false),
+        DriverSeatCameraMode: Number(safeObj.DriverSeatCameraMode ?? 0),
+        NewQuickAccess: Array.isArray(safeObj.NewQuickAccess) && safeObj.NewQuickAccess.length === 21
+          ? safeObj.NewQuickAccess
           : Array(21).fill("null"),
-        GroundRoot: normalizeRoot(obj?.GroundRoot, true),
-        DynamicRoots: Array.isArray(obj?.DynamicRoots)
-          ? obj.DynamicRoots.map((dr) => normalizeRoot(dr, false))
+        GroundRoot: normalizeRoot(safeObj.GroundRoot, true),
+        DynamicRoots: Array.isArray(safeObj.DynamicRoots)
+          ? safeObj.DynamicRoots.map((dr) => normalizeRoot(dr, false))
           : [],
-        MasterRails: Array.isArray(obj?.MasterRails) ? obj.MasterRails : []
+        MasterRails: Array.isArray(safeObj.MasterRails) ? safeObj.MasterRails : []
       };
     }
 
@@ -1021,25 +1019,26 @@
       const gRoot = save.GroundRoot;
       if (gRoot && Array.isArray(gRoot.Multiblocks)) {
         gRoot.Multiblocks.forEach((blk, idx) => {
-          const meta = getItemMeta(blk.ItemType);
-          const hasPhysics = !Boolean(blk.IsGrounded);
+          const safeBlk = blk && typeof blk === "object" ? blk : {};
+          const meta = getItemMeta(safeBlk.ItemType);
+          const isPhysics = !Boolean(safeBlk.IsGrounded);
           items.push({
-            id: `block:ground:${idx}:${blk.GUID}`,
+            id: `block:ground:${idx}:${safeBlk.GUID || idx}`,
             kind: "block",
             rootKey: "ground",
             dynIndex: -1,
             rootLabel: "GroundRoot",
             blockIndex: idx,
-            ref: blk,
-            guid: blk.GUID,
-            itemType: Number(blk.ItemType),
+            ref: safeBlk,
+            guid: safeBlk.GUID || "",
+            itemType: Number(safeBlk.ItemType ?? 43),
             name: meta.name,
             cat: meta.cat,
             isPhysics,
             worldPos: {
-              x: Number(gRoot.Position?.x ?? 0) + Number(blk.Position?.x ?? 0),
-              y: Number(gRoot.Position?.y ?? 0) + Number(blk.Position?.y ?? 0),
-              z: Number(gRoot.Position?.z ?? 0) + Number(blk.Position?.z ?? 0)
+              x: Number(gRoot.Position?.x ?? 0) + Number(safeBlk.Position?.x ?? 0),
+              y: Number(gRoot.Position?.y ?? 0) + Number(safeBlk.Position?.y ?? 0),
+              z: Number(gRoot.Position?.z ?? 0) + Number(safeBlk.Position?.z ?? 0)
             }
           });
         });
@@ -1047,57 +1046,61 @@
 
       if (Array.isArray(save.DynamicRoots)) {
         save.DynamicRoots.forEach((dRoot, dIdx) => {
+          const safeRoot = dRoot && typeof dRoot === "object" ? dRoot : {};
           const dLabel = `DynamicRoots[${dIdx}]`;
           const dPos = {
-            x: Number(dRoot.Position?.x ?? 0),
-            y: Number(dRoot.Position?.y ?? 0),
-            z: Number(dRoot.Position?.z ?? 0)
+            x: Number(safeRoot.Position?.x ?? 0),
+            y: Number(safeRoot.Position?.y ?? 0),
+            z: Number(safeRoot.Position?.z ?? 0)
           };
 
           items.push({
-            id: `dynroot:${dIdx}:${dRoot.GUID}`,
+            id: `dynroot:${dIdx}:${safeRoot.GUID || dIdx}`,
             kind: "dynroot",
             rootKey: "dynamic",
             dynIndex: dIdx,
             rootLabel: dLabel,
             blockIndex: -1,
-            ref: dRoot,
-            guid: dRoot.GUID,
+            ref: safeRoot,
+            guid: safeRoot.GUID || "",
             itemType: null,
             name: `Физическое тело (DynamicRoot #${dIdx + 1})`,
             cat: "dynamic",
             isPhysics: true,
             worldPos: dPos,
-            extraInfo: `Масса: ${Number(dRoot.Mass ?? 1)} · Блоков: ${(dRoot.Multiblocks || []).length}`
+            extraInfo: `Масса: ${Number(safeRoot.Mass ?? 1)} · Блоков: ${(safeRoot.Multiblocks || []).length}`
           });
 
-          if (Array.isArray(dRoot.Multiblocks)) {
-            dRoot.Multiblocks.forEach((blk, bIdx) => {
-              const meta = getItemMeta(blk.ItemType);
+          if (Array.isArray(safeRoot.Multiblocks)) {
+            safeRoot.Multiblocks.forEach((blk, bIdx) => {
+              const safeBlk = blk && typeof blk === "object" ? blk : {};
+              const meta = getItemMeta(safeBlk.ItemType);
+              const isPhysics = !Boolean(safeBlk.IsGrounded);
               items.push({
-                id: `block:dyn:${dIdx}:${bIdx}:${blk.GUID}`,
+                id: `block:dyn:${dIdx}:${bIdx}:${safeBlk.GUID || bIdx}`,
                 kind: "block",
                 rootKey: "dynamic",
                 dynIndex: dIdx,
                 rootLabel: dLabel,
                 blockIndex: bIdx,
-                ref: blk,
-                guid: blk.GUID,
-                itemType: Number(blk.ItemType),
+                ref: safeBlk,
+                guid: safeBlk.GUID || "",
+                itemType: Number(safeBlk.ItemType ?? 43),
                 name: meta.name,
                 cat: meta.cat,
-                isPhysics: true,
+                isPhysics,
                 worldPos: {
-                  x: dPos.x + Number(blk.Position?.x ?? 0),
-                  y: dPos.y + Number(blk.Position?.y ?? 0),
-                  z: dPos.z + Number(blk.Position?.z ?? 0)
+                  x: dPos.x + Number(safeBlk.Position?.x ?? 0),
+                  y: dPos.y + Number(safeBlk.Position?.y ?? 0),
+                  z: dPos.z + Number(safeBlk.Position?.z ?? 0)
                 }
               });
             });
           }
 
-          if (Array.isArray(dRoot.Bearings)) {
-            dRoot.Bearings.forEach((br, brIdx) => {
+          if (Array.isArray(safeRoot.Bearings)) {
+            safeRoot.Bearings.forEach((br, brIdx) => {
+              const safeBr = br && typeof br === "object" ? br : {};
               items.push({
                 id: `bearing:${dIdx}:${brIdx}`,
                 kind: "bearing",
@@ -1105,18 +1108,18 @@
                 dynIndex: dIdx,
                 rootLabel: dLabel,
                 bearingIndex: brIdx,
-                ref: br,
-                guid: br.UpJointGUID || br.UpJointGUIDNew || `bearing-${dIdx}-${brIdx}`,
+                ref: safeBr,
+                guid: safeBr.UpJointGUID || safeBr.UpJointGUIDNew || `bearing-${dIdx}-${brIdx}`,
                 itemType: null,
                 name: `Подшипник #${brIdx + 1}`,
                 cat: "bearings",
                 isPhysics: true,
                 worldPos: {
-                  x: dPos.x + Number(br.Position?.x ?? 0),
-                  y: dPos.y + Number(br.Position?.y ?? 0),
-                  z: dPos.z + Number(br.Position?.z ?? 0)
+                  x: dPos.x + Number(safeBr.Position?.x ?? 0),
+                  y: dPos.y + Number(safeBr.Position?.y ?? 0),
+                  z: dPos.z + Number(safeBr.Position?.z ?? 0)
                 },
-                extraInfo: `Multiplier: ${Number(br.Multiplier ?? 1)}`
+                extraInfo: `Multiplier: ${Number(safeBr.Multiplier ?? 1)}`
               });
             });
           }
@@ -1131,11 +1134,24 @@
     // =========================================================================
     const appState = {
       save: createEmptySave("StudioLight", 6),
-      fileName: "StudioLight0_6_ets.txt",
+      fileName: "",
       editingItem: null,
       searchQuery: "",
       scopeFilter: "all"
     };
+
+    function getDynamicSaveName(saveObj, fallbackName = "") {
+      const raw =
+        fallbackName ||
+        saveObj?.CustomMapName ||
+        saveObj?.MapName ||
+        "save";
+      const stem = String(raw)
+        .trim()
+        .replace(/\.gz$/i, "")
+        .replace(/\.[^.]+$/, "");
+      return `${stem || "save"}.txt`;
+    }
 
     function populateQuickAddSelect() {
       const sel = document.getElementById("quick-add-type");
@@ -1161,7 +1177,7 @@
 
     function getItemBadgeInfo(item) {
       if (item.kind === "block") {
-        const ref = item.ref;
+        const ref = item.ref || {};
         const parts = [`#${item.itemType}`];
         parts.push(ref.IsGrounded ? "Привязан к земле (IsGrounded: true)" : "Физика (IsGrounded: false)");
         if (Number(item.itemType) === 9 && ref.Engine) {
@@ -1190,8 +1206,9 @@
         return hay.includes(q);
       });
 
+      const activeFileName = getDynamicSaveName(appState.save, appState.fileName);
       document.getElementById("items-counter").textContent = `Показано: ${filtered.length} из ${allItems.length}`;
-      document.getElementById("file-name-label").textContent = `Файл: ${appState.fileName}`;
+      document.getElementById("file-name-label").textContent = `Файл: ${activeFileName}`;
 
       const pp = appState.save.PlayerPosition || { x: 0, y: 0, z: 0 };
       document.getElementById("player-coords-label").textContent =
@@ -1291,7 +1308,6 @@
       const pp = appState.save.PlayerPosition || { x: 0, y: 0.08, z: 0 };
       const pr = appState.save.PlayerRotation || { x: 0, y: 0, z: 0, w: 1 };
 
-      // Вектор «вперёд» по повороту игрока
       const forward = rotateVectorByQuat({ x: 0, y: 0, z: 1 }, pr);
       const len = Math.hypot(forward.x, forward.y, forward.z);
       const fx = len > 0.0001 ? forward.x / len : 0;
@@ -1301,7 +1317,6 @@
       const worldY = +Math.max(0.5, Number(pp.y || 0) + 0.75).toFixed(2);
       const worldZ = +(Number(pp.z || 0) + fz * 2.0).toFixed(2);
 
-      // Всегда IsGrounded = false, чтобы объект был с физикой и не привязывался к земле
       if (targetMode === "ground_ungrounded") {
         const blk = createMultiblock(itemType, worldX, worldY, worldZ, false);
         appState.save.GroundRoot.Multiblocks.push(blk);
@@ -1317,7 +1332,6 @@
         );
         lastRoot.Multiblocks.push(localBlk);
       } else {
-        // Новый DynamicRoot рядом с игроком и блок с физикой (IsGrounded: false) внутри него
         const localBlk = createMultiblock(itemType, 0, 0, 0, false);
         const newRoot = createDynamicRoot(worldX, worldY, worldZ, 5.0, [localBlk]);
         appState.save.DynamicRoots.push(newRoot);
@@ -1346,7 +1360,6 @@
       const deg = quatToEulerDeg(ref.Rotation || { x: 0, y: 0, z: 0, w: 1 });
 
       let html = `
-        <!-- Координаты -->
         <div class="bg-slate-950/75 p-3 rounded-xl border border-slate-800 space-y-2">
           <div class="font-semibold text-slate-200">Координаты (X, Y, Z)</div>
           <div class="grid grid-cols-3 gap-2">
@@ -1365,7 +1378,6 @@
           </div>
         </div>
 
-        <!-- Поворот в градусах -->
         <div class="bg-slate-950/75 p-3 rounded-xl border border-slate-800 space-y-2">
           <div class="font-semibold text-slate-200">Поворот (градусы)</div>
           <div class="grid grid-cols-3 gap-2">
@@ -1392,7 +1404,6 @@
         const alphaVal = Number(col0.a ?? 1.0);
 
         html += `
-          <!-- Физика (IsGrounded = false) и тип -->
           <div class="bg-slate-950/75 p-3 rounded-xl border border-slate-800 space-y-3">
             <label class="flex items-center justify-between gap-2 cursor-pointer p-2 rounded-xl bg-slate-900 border border-slate-800">
               <div>
@@ -1411,7 +1422,6 @@
               </select>
             </label>
 
-            <!-- Цвет блока -->
             <div class="space-y-2 pt-1">
               <div class="flex items-center justify-between">
                 <span class="font-semibold text-slate-200">Цвет блока (Colors[0])</span>
@@ -1433,7 +1443,6 @@
           </div>
         `;
 
-        // Двигатель (ItemType: 9): MaxSpeed и CurrentSpeed
         if (Number(ref.ItemType) === 9) {
           const eng = ref.Engine || { MaxSpeed: 16.0, CurrentSpeed: 16.0, IsInputConnected: false };
           html += `
@@ -1462,7 +1471,6 @@
           `;
         }
 
-        // Табличка (ItemType: 92)
         if (Number(ref.ItemType) === 92) {
           const sign = ref.Sign || {};
           const tHex = rgbaToHex(sign.TextColor || { r: 1, g: 1, b: 1, a: 1 });
@@ -1488,7 +1496,6 @@
           `;
         }
 
-        // Голосовой блок (ItemType: 93)
         if (Number(ref.ItemType) === 93) {
           const sb = ref.SpeechBlock || {};
           html += `
@@ -1512,7 +1519,6 @@
           `;
         }
 
-        // Трастер (ItemType: 10)
         if (Number(ref.ItemType) === 10) {
           const th = ref.Thruster || {};
           html += `
@@ -1557,7 +1563,6 @@
         `;
       }
 
-      // Raw JSON объекта
       html += `
         <div class="bg-slate-950/75 p-3 rounded-xl border border-slate-800 space-y-2">
           <div class="font-semibold text-slate-300">Raw JSON объекта</div>
@@ -1743,8 +1748,7 @@
           showToast("Распаковка файла...");
           const parsed = await parseSaveFile(file);
           appState.save = parsed;
-          const stem = file.name.replace(/\.[^.]+$/, "") || "StudioLight0_6_ets";
-          appState.fileName = `${stem}.txt`;
+          appState.fileName = getDynamicSaveName(parsed, file.name);
           refreshAll(true);
           showToast(`Загружен: ${file.name}`);
         } catch (err) {
@@ -1756,7 +1760,7 @@
 
       document.getElementById("btn-new-save").addEventListener("click", () => {
         appState.save = createEmptySave("StudioLight", 6);
-        appState.fileName = "StudioLight0_6_ets.txt";
+        appState.fileName = getDynamicSaveName(appState.save);
         refreshAll(true);
         showToast("Создан пустой сейв (Version: 6, StudioLight)");
       });
@@ -1768,11 +1772,7 @@
           const gzBytes = await compressGzipBytes(formatted);
           const blob = new Blob([gzBytes], { type: "application/octet-stream" });
           const url = URL.createObjectURL(blob);
-          const baseName = String(appState.fileName || "StudioLight0_6_ets.txt")
-            .trim()
-            .replace(/\.gz$/i, "")
-            .replace(/\.[^.]+$/, "");
-          const outName = `${baseName || "StudioLight0_6_ets"}.txt`;
+          const outName = getDynamicSaveName(norm, appState.fileName);
           const a = document.createElement("a");
           a.href = url;
           a.download = outName;
@@ -1806,7 +1806,9 @@
       document.getElementById("btn-apply-full-json").addEventListener("click", () => {
         try {
           const raw = document.getElementById("full-save-json").value;
-          appState.save = normalizeSave(JSON.parse(raw));
+          const parsed = normalizeSave(JSON.parse(raw));
+          appState.save = parsed;
+          appState.fileName = getDynamicSaveName(parsed, appState.fileName);
           refreshAll(true);
           showToast("JSON сейва применён");
         } catch (err) {
